@@ -492,7 +492,7 @@ and document it in the style's header.
   ring drawn over its part's icon). A binding with `continuous: true` runs every frame while
   pressed (with how far, 0..1) or pushed (`axis: 'xy'`: [x, y]). A binding with `mode` runs
   only while that mode is on (`input.setMode`), on the hand `MODES` gives it; that hand then
-  runs nothing else, and `panel.reserveHand(hand)` turns its laser off (zoom mode, the Zoom
+  runs nothing else, and `panel.reserveHand(hand)` turns its laser off (zoom mode on the cinema screen and the sphere, the Zoom
   button: `xr-session.js` `setZoomMode`).
 - **A new adjustable setting:** give its module a `reset()` and call it from `resetAll` in
   `xr-session.js` (the global reset), and forget its stored value with `ns.storage.remove`.

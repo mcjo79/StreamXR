@@ -198,7 +198,7 @@
         if (view.place && lastHead) view.place(lastHead.position, lastHead.yaw, lastHead.pitch || 0);
         old.dispose();
         panelSafely('targets', () => panel.setTargets([view.interaction]));
-        if (!view.zoomBy) setZoomMode(false);   // (zoom is the cinema screen's; a new screen starts whole)
+        if (!view.zoomBy) setZoomMode(false);   // (a view without zoom; a new view starts unzoomed)
         fmt = next;
         source.invalidate();                  // the new view needs the current frame
         if (!forAd) listener({ state: 'format', fmt });
@@ -317,7 +317,7 @@
         const c = ns.cinemaScreen.saveCurve(patch);
         if (view.setCurve) view.setCurve(c);
       };
-      // Zoom mode (the Zoom button on the controls panel, cinema screen only): the left hand
+      // Zoom mode (the Zoom button on the controls panel; the cinema screen and the 360° / 180° sphere): the left hand
       // (controls.js MODES) zooms and moves around the picture instead of pointing: its laser
       // is off (panel.reserveHand) and its usual bindings with it. The zoom itself stays when
       // the mode is turned off (watch zoomed in with both hands free); a new video or format
@@ -347,7 +347,7 @@
           toggleZoom: () => setZoomMode(!zoomMode),
           setFollow: patch => { ns.cinemaScreen.saveFollow(patch); followPrefAt = 0; },   // (Follow your head { on?, after?, rate? }: read again at once)
           state: () => ({ ...siteSide.state(), viewSettings: viewSettings(),
-            zoom: view.zoomBy ? { on: zoomMode, scale: view.zoomLevel() } : null,   // (the Zoom button: cinema screen only)
+            zoom: view.zoomBy ? { on: zoomMode, scale: view.zoomLevel() } : null,   // (the Zoom button)
             format: { current: fmt, options: formatOptions() } }),            // what's on screen (cinema during ads)
         }, siteSide.site) : null;
       } catch (err) { ns.log.warn('[streamxr] VR panel disabled:', err); }
@@ -382,7 +382,7 @@
         // pressed), the stick moves around the picture; per second (frameDt).
         zoomIn: v => { if (view.zoomBy) view.zoomBy(v * ZS.zoomRate * frameDt); },
         zoomOut: v => { if (view.zoomBy) view.zoomBy(-v * ZS.zoomRate * frameDt); },
-        zoomPan: ([x, y]) => { if (view.panBy) view.panBy(x * ZS.panRate * frameDt, y * ZS.panRate * frameDt); },
+        zoomPan: ([x, y]) => { if (view.panBy) view.panBy(x * frameDt, y * frameDt); },   // (each view has its own speed)
       }, ns.diagnostics.noteController);
 
       // The global reset (a hold binding in controls.js): every adjustable setting back to

@@ -372,7 +372,7 @@
         ...extras('right'),
         ['volume', volumeIcon(v), v.muted ? tr('panel.muted') : `${Math.round(v.level)}%`],
         ['format', formatIcon(state.format && state.format.id), tr('panel.format')],   // (the icon tells the formats apart)
-        // Zoom (the cinema screen only: state.zoom { on, scale }): selected while zoom mode is
+        // Zoom (state.zoom { on, scale }, when the view can zoom): selected while zoom mode is
         // on; its value is the zoom once zoomed in.
         ...(state.zoom ? [['zoom', 'zoom_in', state.zoom.scale > 1.05 ? `${state.zoom.scale.toFixed(1)}×` : tr('panel.zoom')]] : []),
         ['recenter', 'recenter', tr('panel.recenter')],

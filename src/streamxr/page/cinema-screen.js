@@ -401,8 +401,9 @@
     };
     // zoomBy(k): multiply the zoom by e^k (k > 0 in, < 0 out), around the centre shown.
     function zoomBy(k) { zoom = Math.min(SETTINGS.maxZoom, Math.max(1, zoom * Math.exp(k))); clampCentre(); }
-    // panBy(dx, dy): move the part shown by dx, dy of its own size (right, down).
-    function panBy(dx, dy) { zc = [zc[0] + dx / zoom, zc[1] + dy / zoom]; clampCentre(); }
+    // panBy(dx, dy): move the part shown by dx, dy seconds' worth at full push (right, down):
+    // SETTINGS.panRate of its own size per second.
+    function panBy(dx, dy) { const k = SETTINGS.panRate / zoom; zc = [zc[0] + dx * k, zc[1] + dy * k]; clampCentre(); }
     function resetZoom() { zoom = 1; zc = [0.5, 0.5]; }
     const zoomLevel = () => zoom;
     const zoomUniform = () => [1 / zoom, zc[0], zc[1]];

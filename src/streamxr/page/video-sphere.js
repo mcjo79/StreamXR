@@ -3,6 +3,9 @@
 // the video behaves like a far-away backdrop. Two projections are supported: equirectangular
 // (one wrap-around picture, the sphere's own UVs) and YouTube's equi-angular cubemap, which
 // the fragment shader decodes per pixel from the view direction (see eacUv below).
+// It can be zoomed in (zoomBy, panBy, resetZoom, zoomLevel; zoom mode, xr-session.js): the
+// picture is magnified around a direction on the sphere (where you looked as the zoom began,
+// moved with panBy), see FS.
 (function (ns) {
   'use strict';
 
@@ -23,6 +26,13 @@
     }`;
 
   // uMode 0: equirectangular (use the sphere's UVs). uMode 1: YouTube's equi-angular cubemap.
+  // Zoomed in (uZoom.x = 1 / the zoom below 1; uZoom.yzw the centre, a unit direction in the
+  // sphere's own space), each point is drawn with the picture from the direction 1 / zoom of
+  // the way from the centre to it (along the great circle: zoomDir), so the centre stays put
+  // and what's around it is magnified; the equirectangular picture is then read from that
+  // direction (equiUv: longitude over uSpan, this eye's part of the frame by uUvXform, black
+  // past a VR180 picture's edge) at full resolution (-16 bias: the lookup wraps around at
+  // the back, where mipmaps would draw a seam; magnified, level 0 is what's wanted anyway).
   // Cubemap layout, confirmed against a real YouTube frame (same as ffmpeg's "eac"):
   //   top row    left | front | right
   //   bottom row down | back  | up      (down and up turned 270° clockwise, back 90°)
@@ -36,7 +46,7 @@
     #else
     precision mediump float;
     #endif
-    uniform sampler2D uTex; uniform float uMode;
+    uniform sampler2D uTex; uniform float uMode, uSpan; uniform vec4 uZoom, uUvXform;
     varying vec2 vUv; varying vec3 vDir;
     const float PI = 3.14159265;
 
@@ -60,8 +70,29 @@
       return (cell + st) / vec2(3.0, 2.0);
     }
 
+    vec3 zoomDir(vec3 d) {
+      vec3 c = uZoom.yzw;
+      float th = acos(clamp(dot(d, c), -1.0, 1.0));
+      if (th < 0.0001) return d;
+      return normalize((sin((1.0 - uZoom.x) * th) * c + sin(uZoom.x * th) * d) / max(sin(th), 0.0001));
+    }
+
+    vec4 equiUv(vec3 d) {
+      float lon = atan(d.x, -d.z), pol = acos(clamp(d.y, -1.0, 1.0));
+      vec2 uv = vec2(lon / uSpan + 0.5, pol / PI);
+      return vec4(uv * uUvXform.xy + uUvXform.zw, uv.x >= 0.0 && uv.x <= 1.0 ? 1.0 : 0.0, 0.0);
+    }
+
     void main() {
-      if (uMode > 0.5) gl_FragColor = texture2D(uTex, eacUv(normalize(vDir)), -16.0);
+      vec3 d = normalize(vDir);
+      if (uZoom.x < 0.999) {
+        d = zoomDir(d);
+        if (uMode > 0.5) { gl_FragColor = texture2D(uTex, eacUv(d), -16.0); return; }
+        vec4 e = equiUv(d);
+        gl_FragColor = e.z > 0.5 ? texture2D(uTex, e.xy, -16.0) : vec4(0.0, 0.0, 0.0, 1.0);
+        return;
+      }
+      if (uMode > 0.5) gl_FragColor = texture2D(uTex, eacUv(d), -16.0);
       else gl_FragColor = texture2D(uTex, vUv);
     }`;
 
@@ -92,11 +123,12 @@
   }
 
   // The renderer for one format (360° / 180° / cubemap): `fmt` is one of formats.IDS.
-  // Returns { upload(video), draw(viewerPose, layer, yaw), backdrop(), dispose() }. Switching formats
+  // Returns { upload(video), draw(viewerPose, layer, yaw), backdrop(), dispose(), zoomBy(k),
+  // panBy(dx, dy), resetZoom(), zoomLevel() }. Switching formats
   // builds a new one (the sphere's size depends on the format).
   function createVideoSphere(gl, fmt) {
     const prog = G.createProgram(gl, VS, FS, 'video sphere');
-    const U = G.uniforms(gl, prog, { proj: 'uProj', view: 'uView', model: 'uModel', xf: 'uUvXform', tex: 'uTex', mode: 'uMode' });
+    const U = G.uniforms(gl, prog, { proj: 'uProj', view: 'uView', model: 'uModel', xf: 'uUvXform', tex: 'uTex', mode: 'uMode', span: 'uSpan', zoom: 'uZoom' });
     const vaos = G.vertexArrays(gl);          // null only on bare WebGL 1; then we use the default VAO
     const vao = vaos ? vaos.create() : null;
     if (vaos) vaos.bind(vao);
@@ -132,6 +164,29 @@
       return { kind: formats.projectionMode(fmt) > 0.5 ? 'eac' : 'sphere', tex, span: formats.longitudeSpan(fmt), uvX: spans, yaw: lastYaw };
     }
 
+    // Zoom: how magnified (1 = not, up to ZOOM.max) and around which direction on the sphere
+    // (longitude right of the front, latitude up, radians). The centre is taken from where you
+    // look (lastGaze, set as each frame is drawn) when zooming in begins; panBy turns it.
+    const ZOOM = { max: 4, panRate: 1.2 };            // panRate: radians per second at full push, 1×
+    let zoom = 1, zLon = 0, zLat = 0, lastGaze = [0, 0];
+    function zoomBy(k) {
+      if (zoom <= 1.0001 && k > 0) { zLon = lastGaze[0]; zLat = lastGaze[1]; }
+      zoom = Math.min(ZOOM.max, Math.max(1, zoom * Math.exp(k)));
+    }
+    // panBy(dx, dy): turn the centre by dx, dy (right, down) of a second's worth at full push,
+    // slower the more it's magnified; latitude stops short of straight up and down.
+    function panBy(dx, dy) {
+      zLon += dx * ZOOM.panRate / zoom;
+      zLat = Math.max(-1.45, Math.min(1.45, zLat - dy * ZOOM.panRate / zoom));
+      const span = formats.longitudeSpan(fmt);
+      if (span < Math.PI * 2 - 0.01) zLon = Math.max(-span / 2, Math.min(span / 2, zLon));   // (VR180: stay on the picture)
+      else zLon = Math.atan2(Math.sin(zLon), Math.cos(zLon));
+    }
+    function resetZoom() { zoom = 1; }
+    const zoomLevel = () => zoom;
+    // The shader's uZoom: [1 / zoom, the centre as a direction] (front = -Z, right = +X).
+    const zoomUniform = () => [1 / zoom, Math.sin(zLon) * Math.cos(zLat), Math.sin(zLat), -Math.cos(zLon) * Math.cos(zLat)];
+
     // The video is "at infinity": only the head's rotation matters, not its position.
     // yaw: the recenter angle; the sphere is turned by it so "front" is wherever you
     // recentered. Draws once per eye into that eye's part of the layer.
@@ -146,6 +201,12 @@
       gl.disable(gl.CULL_FACE);
       lastYaw = yaw;
       gl.uniformMatrix4fv(U.model, false, ns.math3d.rotationY(yaw));
+      gl.uniform1f(U.span, formats.longitudeSpan(fmt));
+      gl.uniform4fv(U.zoom, zoomUniform());
+      // Where you look, in the sphere's own space (turned back by yaw): the zoom's centre-to-be.
+      const hm = viewerPose.transform.matrix, wx = -hm[8], wy = -hm[9], wz = -hm[10];
+      const cy = Math.cos(yaw), sy = Math.sin(yaw), lx = cy * wx - sy * wz, lz = sy * wx + cy * wz;
+      lastGaze = [Math.atan2(lx, -lz), Math.asin(Math.max(-1, Math.min(1, wy)))];
       for (const view of viewerPose.views) {
         const vp = layer.getViewport(view);
         gl.viewport(vp.x, vp.y, vp.width, vp.height);
@@ -169,7 +230,7 @@
       gl.deleteProgram(prog);
     }
 
-    return { upload, draw, backdrop, dispose };
+    return { upload, draw, backdrop, dispose, zoomBy, panBy, resetZoom, zoomLevel };
   }
 
   ns.videoSphere = { createVideoSphere, buildSphere };
