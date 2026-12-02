@@ -9,6 +9,9 @@ developers are in [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/](docs/).
 ## Unreleased
 
 ### Added
+- **Dim when paused** (2.0.3, Settings → 2D Cinema, first row, any format): turned off, a paused
+  video stays as it is, with no dark layer and no pause symbol (to show or compare a still
+  frame). On by default; remembered; the global reset turns it back on.
 - **Zoom** (2.0.1 on the cinema screen, 2.0.2 on 360° and VR180 videos too): a **Zoom** button
   on the controls panel turns zoom mode on and off. On a 360° / VR180 video the picture is
   magnified around where you look as you start zooming in (the stick turns that point), and

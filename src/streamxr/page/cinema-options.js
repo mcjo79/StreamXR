@@ -1,5 +1,5 @@
 // The "2D Cinema" and "3D Cinema" settings tabs, which belong to the shell (the cinema screen
-// is the shell's, whatever the site). 2D Cinema: Follow your head on/off (a 2D video's screen
+// is the shell's, whatever the site). 2D Cinema: Dim when paused on/off (any format), Follow your head on/off (a 2D video's screen
 // and the panels catching up as you turn: xr-session.js; switchable any time) with its Delay and
 // Speed, then Curve on/off, Curve intensity, Distance, Glow on/off, Glow strength and Glow
 // length, all dimmed and inactive unless the cinema screen is showing (intensity also needs
@@ -11,7 +11,7 @@
 //   ns.vrCinemaOptions.content(viewSettings) -> 2D Cinema's 'rows' content (the Options style's)
 //   ns.vrCinemaOptions.content3d(viewSettings) -> 3D Cinema's
 //   ns.vrCinemaOptions.event(ev, viewSettings, actions) -> true if it was one of this tab's
-//     controls ('switch:follow', 'slider:followAfter' / 'slider:followRate', 'switch:curve',
+//     controls ('switch:pauseDim', 'switch:follow', 'slider:followAfter' / 'slider:followRate', 'switch:curve',
 //     'slider:curveAmount' / 'slider:distance', 'switch:glow',
 //     'slider:glowStrength', 'slider:glowReach', 'slider:depth', 'switch:swapEyes', 'default:...')
 //   viewSettings: { distance: { value, min, max, default } (metres) | null (not on the
@@ -47,6 +47,8 @@
     return {
       kind: 'rows', note: tr(c.active ? 'cinema.now' : 'cinema.nowNotFlat', { format: c.format || '' }),
       rows: [
+        // Dim when paused: works on every format (the pause overlay is drawn over any video).
+        { label: tr('cinema.pauseDim'), hint: tr('cinema.pauseDimHint'), control: { type: 'switch', id: 'pauseDim', on: pauseDim } },
         // (works on any 2D video, so it can be switched while another format shows)
         { label: tr('cinema.follow'), hint: tr('cinema.followHint'), control: { type: 'switch', id: 'follow', on: !!(fo && fo.on) } },
         { label: tr('cinema.followDelay'), dim: !(fo && fo.on),
@@ -95,7 +97,8 @@
   function event(ev, vs, actions) {
     const c = (vs && vs.cinema) || null, d = vs && vs.distance;
     const fo = c && c.follow;
-    if (ev.type === 'switch' && ev.value === 'follow') actions.setFollow({ on: !(fo && fo.on) });
+    if (ev.type === 'switch' && ev.value === 'pauseDim') setPauseDim(!pauseDim);
+    else if (ev.type === 'switch' && ev.value === 'follow') actions.setFollow({ on: !(fo && fo.on) });
     else if (ev.type === 'slider' && ev.value === 'followAfter') { if (fo) actions.setFollow({ after: linFrom(fo.after, ev.fraction) }); }
     else if (ev.type === 'default' && ev.value === 'followAfter') { if (fo) actions.setFollow({ after: fo.after.default }); }
     else if (ev.type === 'slider' && ev.value === 'followRate') { if (fo) actions.setFollow({ rate: logFrom(fo.rate, ev.fraction) }); }
@@ -145,5 +148,17 @@
     });
   }
 
-  ns.vrCinemaOptions = { content, content3d, event, throughVideo: () => through };
+  // Dim when paused (the 2D Cinema tab's first row, any format): on (the default), a paused
+  // video is darkened under a pause symbol (pause-overlay.js); off, it stays as it is, e.g. to
+  // show or compare a still frame. xr-session.js reads pauseDim() each frame. Remembered; the
+  // global reset (resetPauseDim) turns it back on.
+  const PAUSE_KEY = 'pauseDim';                     // remembered (storage.js name): stored only when off
+  let pauseDim = ns.storage.get(PAUSE_KEY) !== 'off';
+  function setPauseDim(on) {
+    pauseDim = !!on;
+    if (pauseDim) ns.storage.remove(PAUSE_KEY); else ns.storage.set(PAUSE_KEY, 'off');
+  }
+
+  ns.vrCinemaOptions = { content, content3d, event, throughVideo: () => through,
+    pauseDim: () => pauseDim, resetPauseDim: () => setPauseDim(true) };
 })(globalThis.__streamxr = globalThis.__streamxr || {});

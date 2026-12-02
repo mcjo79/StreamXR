@@ -161,6 +161,8 @@
     'cinema.glow': 'Resplandor',
     'cinema.glowHint': 'Una luz suave alrededor de la pantalla con los colores de sus bordes',
     'cinema.throughVideo': 'A través del vídeo',
+    'cinema.pauseDim': 'Oscurecer en pausa',
+    'cinema.pauseDimHint': 'Oscurecer el vídeo y mostrar el símbolo de pausa (cualquier formato)',
     'cinema.throughVideoHint': 'Cuánto se ve tu habitación a través de él',
     'cinema.solid': 'Sólido',
     'cinema.seeThrough': 'Transparente',

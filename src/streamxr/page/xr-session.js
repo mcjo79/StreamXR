@@ -404,6 +404,7 @@
         ns.vrSafeZone.reset();
         ns.vrSafeZoneOptions.reset();
         ns.vrFadeOptions.reset();
+        if (ns.vrCinemaOptions) ns.vrCinemaOptions.resetPauseDim();
         ns.i18n.setChoice('auto');
         ns.storage.remove('passthrough');                  // the popup's checkbox (next session)
         panelSafely('reset', () => panel.resetSettings());
@@ -565,7 +566,9 @@
           // Buffering shows the loading spinner in the same spot.
           // (with no video, nothing to pause or wait for)
           const playing = !!source.element();
-          try { pauseOverlay.draw(pose, layer, playing && provider.isPaused(), performance.now(), anchor, playing && provider.buffering()); }
+          // (Settings → 2D Cinema → Dim when paused off: no dark layer or pause symbol; the spinner stays)
+          const dimPaused = !ns.vrCinemaOptions || ns.vrCinemaOptions.pauseDim();
+          try { pauseOverlay.draw(pose, layer, playing && dimPaused && provider.isPaused(), performance.now(), anchor, playing && provider.buffering()); }
           catch (err) { ns.log.warn('[streamxr] pause overlay failed, turning it off:', err); pauseOverlay = null; }
         }
         // Captions over the bottom of the video (the cinema screen's captionAnchor; on
