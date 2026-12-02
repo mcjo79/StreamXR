@@ -10,7 +10,7 @@
 //           'title', 'creator', 'action:<id>'; panel(id) = that panel's controller; shell:
 //           { confirm(d) } (a dialog: see confirm below)) }
 //   actions (the session's: the provider's plus the shell's own): { toggle(), seekBy(seconds),
-//              seekTo(seconds), recenter(), exit(), setQuality(id), setFormat(fmt),
+//              seekTo(seconds), recenter(), exit(), setQuality(id), setFormat(fmt), toggleZoom(),
 //              setSpeed(rate), setVolume(0-100), setMuted(bool),
 //              storyboard(seconds) -> frame | null, skipAd(),
 //              (seekBy, seekTo, setQuality, setSpeed, setVolume, setMuted, skipAd,
@@ -65,6 +65,7 @@
 //   panel.resetSettings()                 the global reset: keyboard size back to default, panels shown
 //   panel.toggleVisible()
 //   panel.toggleKeyboard()                swap the in-VR keyboard (keyboard.js) and the controls panel, in the same place
+//   panel.reserveHand(hand | null)        turn that hand's laser off while a mode uses the hand (zoom), or back on
 //   panel.claimsGrip(hand)                true if that hand's grip is for the grab bar, not recenter
 //   panel.stickScrolls(hand)              true if that hand's stick scrolls a text panel, not ±10 s
 //   panel.stickPages(hand)                true if that hand's stick turns a panel's pages (or the
@@ -663,6 +664,12 @@
       lastActivity = performance.now();
     }
 
+    // reserveHand(hand | null): that hand's laser is off (no pointing, clicks, grabs or
+    // scrolling) until it's given back with null. Used while a mode takes the hand over
+    // (controls.js MODES, e.g. zoom).
+    let reservedHand = null;
+    const reserveHand = hand => { reservedHand = hand || null; };
+
     // Grip belongs to us (not recenter) while that hand points at or holds something grabbable.
     const isSideGrab = id => !!id && id.startsWith('sgrab:');
     const claimsGrip = hand => {
@@ -786,6 +793,7 @@
       else if (id === 'back10') act('seekBy', -10);
       else if (id === 'fwd10') act('seekBy', 10);
       else if (id === 'recenter') actions.recenter();
+      else if (id === 'zoom') act('toggleZoom');
       else if (id === 'exit') actions.exit();
       else if (id === 'quality' || id === 'format' || id === 'speed' || id === 'volume') menu = menu === id ? null : id;
       else if (id === 'vol:mute') act('setMuted', !muted);
@@ -896,7 +904,9 @@
           smoother: ns.createPoseSmoother() };
         hands.set(hand, h);
         h.beam = null;
-        const rayPose = src.targetRaySpace && frame.getPose(src.targetRaySpace, refSpace);
+        // A hand reserved for something else (reserveHand: e.g. zoom mode) has no laser: it's
+        // treated as if it had no pose, so it points at, clicks and grabs nothing.
+        const rayPose = hand !== reservedHand && src.targetRaySpace && frame.getPose(src.targetRaySpace, refSpace);
         const gp = src.gamepad;
         const trigger = !!(gp && input.pressed(gp, TRIGGER));
         const grip = !!(gp && input.pressed(gp, GRIP));
@@ -1298,13 +1308,14 @@
           hover, pressed: pressed && pressed.id, scrubTime: scrub ? scrub.time : null,
           quality, format: { id: format.current, label: currentFormat ? currentFormat.short : '' },
           speed: st.speed || 1, volume: shownVolume, chapters: st.chapters || [], heatmap: st.heatmap || [], preview, ad,
-          menuOpen: menu, grabbing: !!grab, off,
+          menuOpen: menu, grabbing: !!grab, off, zoom: st.zoom || null,
           extras: extrasNow ? { left: (extrasNow.left || []).map(stripMenu), right: (extrasNow.right || []).map(stripMenu), seek: extrasNow.seek || null } : null,
         };
         const pf = preview && preview.frame;
         const key = [state.title, Math.floor(state.time), Math.floor(state.duration), state.paused, state.playable, state.buffered != null ? Math.floor(state.buffered) : '',
           JSON.stringify(state.nowPlaying), JSON.stringify(state.extras), state.hover, state.pressed, scrub ? Math.round(scrub.time * 4) : '',
           quality.current, quality.levels.map(q => q.id).join(','), format.current, menu, !!grab,
+          st.zoom ? `${st.zoom.on}/${st.zoom.scale.toFixed(1)}` : '',
           state.speed, Math.round(shownVolume.level), shownVolume.muted, state.chapters.length, state.heatmap.length,
           `${off.quality}/${off.speed}/${off.volume}/${off.skip}`,
           preview ? Math.round(preview.time) : '', pf ? `${pf.url}#${pf.col},${pf.row}` : '', previewLoaded,
@@ -1553,7 +1564,7 @@
       || (gaze && ((visible && !kbShown && onIt(intersect(gaze.origin, gaze.dir)))
         || [...panels.values()].some(p => shown(p) && onIt(intersect(gaze.origin, gaze.dir, panelModel(p), p.size))))));
 
-    return { place, engaged, resetSettings, toggleVisible, toggleKeyboard, claimsGrip, stickScrolls, stickPages, stickPage, iconSwaps, setTargets, update, drawPanel, drawLasers, dispose,
+    return { place, engaged, resetSettings, toggleVisible, toggleKeyboard, reserveHand, claimsGrip, stickScrolls, stickPages, stickPage, iconSwaps, setTargets, update, drawPanel, drawLasers, dispose,
       isVisible: () => visible, isKeyboardShown: () => kbShown };
   }
 

@@ -50,7 +50,8 @@
   //       uKind 2 'eac' (YouTube's cubemap, the same layout as video-sphere.js),
   //       uKind 3 'screen' (the cinema screen: centre uScrC, axes uScrR / uScrU / uScrN
   //       (toward you), size uScrSize, bent by uBend radians around a vertical circle;
-  //       sampled at this eye's part of the frame, uUvX, as above);
+  //       sampled at this eye's part of the frame, uUvX, as above, and zoomed in as the
+  //       screen is: uZoom, 1 / the zoom and the centre of the part shown, cinema-screen.js FS);
   //     its texture coordinates, or "outside" (the dark void colour, uVoid);
   //   - the blur: the backdrop texture with a mipmap bias (texture2D's third argument, so
   //     a much smaller mipmap is read), at the centre and four points around it (uBlur
@@ -70,6 +71,7 @@
     uniform vec3 uEye, uScrC, uScrR, uScrU, uScrN, uVoid;
     uniform vec2 uScrSize, uTexel;
     uniform vec4 uUvX;
+    uniform vec3 uZoom;                     // the cinema screen's zoom: 1 / zoom, centre shown (x, y)
     uniform vec3 uGlow;                     // the cinema screen's glow: strength (0: none), reach (m), corner radius (m)
     uniform vec2 uSharp;
     varying vec2 vUv; varying vec3 vWorld;
@@ -150,7 +152,7 @@
         // On the cinema screen, sample this eye's part of the frame (uUvX; the picture's own
         // coordinates, b.xy, stay for the glow's shape; clamped so the glow reads the edge of
         // this eye's half, not the other eye's).
-        vec2 sb = uKind > 2.5 ? clamp(b.xy, 0.0, 1.0) * uUvX.xy + uUvX.zw : b.xy;
+        vec2 sb = uKind > 2.5 ? (uZoom.yz + (clamp(b.xy, 0.0, 1.0) - 0.5) * uZoom.x) * uUvX.xy + uUvX.zw : b.xy;
         if (b.z > 0.75) {
           const float BIAS = 5.0;
           vec3 s = texture2D(uBack, sb, BIAS).rgb * 0.4;
@@ -198,7 +200,7 @@
     const prog = G.createProgram(gl, VS, FS, 'vr panel');
     const U = G.uniforms(gl, prog, { proj: 'uProj', view: 'uView', model: 'uModel', size: 'uSize', tex: 'uTex', back: 'uBack',
       alpha: 'uAlpha', glass: 'uGlass', tint: 'uTint', kind: 'uKind', span: 'uSpan', yaw: 'uYaw', bend: 'uBend', blur: 'uBlur', eye: 'uEye',
-      scrC: 'uScrC', scrR: 'uScrR', scrU: 'uScrU', scrN: 'uScrN', voidC: 'uVoid', scrSize: 'uScrSize', texel: 'uTexel', glow: 'uGlow', uvX: 'uUvX',
+      scrC: 'uScrC', scrR: 'uScrR', scrU: 'uScrU', scrN: 'uScrN', voidC: 'uVoid', scrSize: 'uScrSize', texel: 'uTexel', glow: 'uGlow', uvX: 'uUvX', zoom: 'uZoom',
       sharp: 'uSharp' });
     const vao = vaos.create(); vaos.bind(vao);
     // Two triangles making the square (6 corners, x/y pairs).
@@ -250,6 +252,7 @@
         // eye its own part)
         const ux = backdrop.uvX, eyeX = !ux ? [1, 1, 0, 0] : Array.isArray(ux) ? ux : view.eye === 'right' ? ux.right : ux.left;
         gl.uniform4fv(U.uvX, eyeX);
+        gl.uniform3fv(U.zoom, backdrop.zoom || [1, 0.5, 0.5]);   // (the cinema screen zoomed in; whole otherwise)
         if (backdrop.kind === 'screen') {
           gl.uniform3fv(U.scrC, backdrop.centre); gl.uniform3fv(U.scrR, backdrop.right);
           gl.uniform3fv(U.scrU, backdrop.up); gl.uniform3fv(U.scrN, backdrop.normal);

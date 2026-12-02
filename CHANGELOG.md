@@ -9,6 +9,15 @@ developers are in [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/](docs/).
 ## Unreleased
 
 ### Added
+- **Zoom on the cinema screen** (2.0.1): a **Zoom** button on the controls panel (2D and 3D
+  videos on the cinema screen) turns zoom mode on and off. In zoom mode the left hand zooms in
+  with the trigger and out with the grip (faster the further they're pressed, up to 4×), and
+  its stick moves around the picture; its laser and usual bindings are off until the mode is
+  turned off, the right hand works as usual. The zoom stays when the mode is turned off; a new
+  video, a format change or the global reset shows the whole picture again. The glow and the
+  glass panels follow the part shown. Input: bindings can belong to a mode (`mode`, `MODES`
+  in controls.js) and run every frame (`continuous`); the VR panel can leave a hand alone
+  (`reserveHand`).
 - **Twitch's site files** (`src/sites/twitch/page/`, step 1 of the Twitch work: docs/twitch.md,
   "The site modules"): Twitch's data (GraphQL, saved queries, live updates), its player, its
   page and own buttons, its chat (IRC, history, badges, emotes, cheers, VOD replay), browsing

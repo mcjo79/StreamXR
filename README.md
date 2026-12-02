@@ -258,6 +258,7 @@ shows in English, so even a partial translation works. More tips in
 | Grip | recenter, or grab (its icon turns into a hand when it will grab): the bar under the panel moves it (the bar beside a side's toolbar moves that whole side; recentering keeps what you moved, unless you turn on Settings → Safe zone → "Recenter resets panels", and holding the right stick for 3 s puts it all back); on the cinema screen the corner arcs resize it and the bar under it moves it (remembered) |
 | Stick left / right | ±10 s. On a panel with page arrows, or the keyboard's emoji pages: previous / next page (the stick's icon changes to ◀▯▶) |
 | Stick up / down | on a scrolling area (Description, Transcript, Comments, a long menu): scroll (icon ▲≡▼) |
+| Zoom (button on the controls panel, cinema screen) | zoom mode for the left hand: trigger = zoom in, grip = zoom out, stick = move around the picture (its laser is off meanwhile); press Zoom again to give the left hand back, the zoom stays |
 | Right stick click, held 3 s | reset all settings to their defaults and recenter (the stick's icon counts down 3-2-1 with a ring; let go to cancel) |
 
 You don't have to memorize it: the same list is in the "Watch in VR" popup (**Controls**),

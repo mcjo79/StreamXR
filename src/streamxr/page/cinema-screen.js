@@ -1,8 +1,10 @@
 // Shows a regular (flat) video on a big screen in front of you, like a cinema. Same
 // interface as the video sphere: upload(video), draw(viewerPose, layer), backdrop() (for the
 // panels' glass), place(head, yaw, pitch),
-// dispose(); plus reset() (the global reset: default size, curve, glow and 3D settings) and
-// setFrameAlpha(a) (how solid the video is over the room in passthrough). Unlike the sphere, the screen stays put in the room, so you can lean and
+// dispose(); plus reset() (the global reset: default size, curve, glow and 3D settings),
+// setFrameAlpha(a) (how solid the video is over the room in passthrough) and the zoom:
+// zoomBy(k), panBy(dx, dy), resetZoom(), zoomLevel() (a part of the picture magnified on
+// the same screen; see FS). Unlike the sphere, the screen stays put in the room, so you can lean and
 // look around it.
 //
 // It can also be resized (rounded handles around the bottom corners) and moved (bar under
@@ -54,6 +56,13 @@
     followRate: 2,       // 1/s (default)
     minFollowRate: 0.5, maxFollowRate: 6,        // the Speed slider's limits
     followDone: 2,       // degrees
+    // Zoom (zoom mode: xr-session.js): how far in it goes, how fast (the zoom multiplies by
+    // e^zoomRate per second with the trigger or grip fully pressed) and how fast the stick
+    // moves around the picture (a share of the part shown per second at full push). Not
+    // remembered: each video starts whole.
+    maxZoom: 4,
+    zoomRate: 1.2,
+    panRate: 0.8,
     storageKey: 'cinemaScreen',   // storage.js name for the remembered size/placement/curve
   };
 
@@ -123,7 +132,9 @@
   // part of the frame (uUvX: scale xy, offset zw; the whole frame, or a 3D side-by-side or
   // top-and-bottom frame's half), shifted across by uShift (a share of the picture's width:
   // the 3D depth setting, opposite ways for the two eyes); where the shift runs past the
-  // picture's edge it's black.
+  // picture's edge it's black. Zoomed in (uZoom: 1 / the zoom in x, the centre of the part
+  // shown in yz, in the picture's 0..1 coordinates), the screen shows only that part of the
+  // picture, magnified; [1, 0.5, 0.5] shows it whole.
   const VS = `
     attribute vec2 aCorner;                 // -0.5..0.5
     uniform mat4 uProj, uView, uModel; uniform vec2 uSize; uniform float uBend;
@@ -139,14 +150,15 @@
       gl_Position = uProj * uView * uModel * vec4(p, 1.0);
     }`;
   const FS = `
-    precision mediump float; uniform sampler2D uTex; uniform vec2 uScreen; uniform vec4 uUvX; uniform float uRadius, uShift; varying vec2 vUv;
+    precision mediump float; uniform sampler2D uTex; uniform vec2 uScreen; uniform vec4 uUvX; uniform vec3 uZoom; uniform float uRadius, uShift; varying vec2 vUv;
     void main() {
       vec2 p = (vUv - 0.5) * uScreen;
       vec2 q = abs(p) - uScreen * 0.5 + uRadius;
       float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRadius;
       float a = 1.0 - smoothstep(-0.004, 0.0, d);
       if (a <= 0.0) discard;
-      vec2 e = vec2(vUv.x + uShift, vUv.y);
+      vec2 z = uZoom.yz + (vUv - 0.5) * uZoom.x;
+      vec2 e = vec2(z.x + uShift, z.y);
       vec3 c = e.x < 0.0 || e.x > 1.0 ? vec3(0.0) : texture2D(uTex, e * uUvX.xy + uUvX.zw).rgb;
       gl_FragColor = vec4(c, a);
     }`;
@@ -161,7 +173,8 @@
   // wide (blurred; a level further up further out: chosen here rather than by the GPU, which
   // would pick the sharpest level where the clamped coordinate doesn't change), fading out to
   // nothing at uReach metres. Added to what's behind (light), at uStrength. Read at this eye's
-  // part of the frame (uUvX, shifted by uShift), as FS.
+  // part of the frame (uUvX, shifted by uShift) and zoomed (uZoom: the edge of the part
+  // shown), as FS.
   const GLOW_VS = `#version 300 es
     in vec2 aCorner;
     uniform mat4 uProj, uView, uModel; uniform vec2 uSize; uniform float uBend;
@@ -178,7 +191,7 @@
     }`;
   const GLOW_FS = `#version 300 es
     precision mediump float;
-    uniform sampler2D uTex; uniform vec2 uGlow, uScreen; uniform vec4 uUvX; uniform float uRadius, uReach, uDetail, uStrength, uShift;
+    uniform sampler2D uTex; uniform vec2 uGlow, uScreen; uniform vec4 uUvX; uniform vec3 uZoom; uniform float uRadius, uReach, uDetail, uStrength, uShift;
     in vec2 vUv;
     out vec4 outColor;
     void main() {
@@ -189,7 +202,8 @@
       float t = clamp(d / uReach, 0.0, 1.0);
       float a = uStrength * (1.0 - t) * (1.0 - t);
       if (a <= 0.002) discard;
-      vec2 uv = clamp(p / uScreen + 0.5 + vec2(uShift, 0.0), 0.0, 1.0) * uUvX.xy + uUvX.zw;
+      vec2 z = uZoom.yz + (clamp(p / uScreen + 0.5, 0.0, 1.0) - 0.5) * uZoom.x;
+      vec2 uv = clamp(z + vec2(uShift, 0.0), 0.0, 1.0) * uUvX.xy + uUvX.zw;
       float lod = log2(max(1.0, float(textureSize(uTex, 0).x) / uDetail)) + t * 1.5;
       outColor = vec4(textureLod(uTex, uv, lod).rgb, a);
     }`;
@@ -253,9 +267,9 @@
     const hprog = G.createProgram(gl, VS, HANDLE_FS, 'cinema handles');
     const isGL2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
     const gprog = isGL2 ? G.createProgram(gl, GLOW_VS, GLOW_FS, 'cinema glow') : null;   // (no glow on WebGL 1)
-    const U = G.uniforms(gl, prog, { proj: 'uProj', view: 'uView', model: 'uModel', size: 'uSize', bend: 'uBend', tex: 'uTex', screen: 'uScreen', radius: 'uRadius', uvX: 'uUvX', shift: 'uShift' });
+    const U = G.uniforms(gl, prog, { proj: 'uProj', view: 'uView', model: 'uModel', size: 'uSize', bend: 'uBend', tex: 'uTex', screen: 'uScreen', radius: 'uRadius', uvX: 'uUvX', shift: 'uShift', zoom: 'uZoom' });
     const GU = gprog && G.uniforms(gl, gprog, { proj: 'uProj', view: 'uView', model: 'uModel', size: 'uSize', bend: 'uBend', tex: 'uTex', glow: 'uGlow',
-      screen: 'uScreen', radius: 'uRadius', reach: 'uReach', detail: 'uDetail', strength: 'uStrength', uvX: 'uUvX', shift: 'uShift' });
+      screen: 'uScreen', radius: 'uRadius', reach: 'uReach', detail: 'uDetail', strength: 'uStrength', uvX: 'uUvX', shift: 'uShift', zoom: 'uZoom' });
     const HU = G.uniforms(gl, hprog, { proj: 'uProj', view: 'uView', model: 'uModel', size: 'uSize', bend: 'uBend', shape: 'uShape', arc: 'uArc', color: 'uColor', alpha: 'uAlpha' });
     const vaos = G.vertexArrays(gl);
     const corners = new Float32Array([-0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, -0.5, 0.5, 0.5, -0.5, 0.5]);
@@ -377,6 +391,22 @@
     // Settings: 3D depth (-1..1) and Swap eyes. The caller stores them (saveStereo).
     function setStereo(s) { stereo = { depth: s.depth, swap: !!s.swap }; }
 
+    // Zoom: how magnified the picture is (1 = whole, up to SETTINGS.maxZoom) and the centre
+    // of the part shown (the picture's 0..1 coordinates, y down), kept so that part never
+    // runs past the picture's edges.
+    let zoom = 1, zc = [0.5, 0.5];
+    const clampCentre = () => {
+      const half = 0.5 / zoom;
+      zc = zc.map(c => Math.min(1 - half, Math.max(half, c)));
+    };
+    // zoomBy(k): multiply the zoom by e^k (k > 0 in, < 0 out), around the centre shown.
+    function zoomBy(k) { zoom = Math.min(SETTINGS.maxZoom, Math.max(1, zoom * Math.exp(k))); clampCentre(); }
+    // panBy(dx, dy): move the part shown by dx, dy of its own size (right, down).
+    function panBy(dx, dy) { zc = [zc[0] + dx / zoom, zc[1] + dy / zoom]; clampCentre(); }
+    function resetZoom() { zoom = 1; zc = [0.5, 0.5]; }
+    const zoomLevel = () => zoom;
+    const zoomUniform = () => [1 / zoom, zc[0], zc[1]];
+
     // The global reset: the default size and curve now (the caller forgets the stored ones
     // with resetPrefs, then places the screen again, which takes the default distance).
     function reset() {
@@ -386,6 +416,7 @@
       curve = curvePrefs();
       glow = glowPrefs();
       stereo = stereoPrefs();
+      resetZoom();
     }
 
     // Copy the current video frame into the texture and follow its shape (an ad or a new
@@ -412,7 +443,7 @@
       if (!mipped) return null;
       const g = gprog && glow.on && glow.strength > 0
         ? { strength: glow.strength, reach: height() * glow.reach, radius: width * SETTINGS.cornerRadius } : null;
-      return { kind: 'screen', tex, centre: centre(), right: axis(0), up: axis(1), normal: axis(2), size: [width, height()], bend: bend(), glow: g,
+      return { kind: 'screen', tex, centre: centre(), right: axis(0), up: axis(1), normal: axis(2), size: [width, height()], bend: bend(), glow: g, zoom: zoomUniform(),
         uvX: stereoFmt && stereo.swap ? { left: spans.right, right: spans.left } : spans };
     }
 
@@ -493,6 +524,7 @@
       gl.uniform1f(GU.strength, glow.strength);
       gl.uniform4fv(GU.uvX, eyeSpan(view));
       gl.uniform1f(GU.shift, eyeShift(view));
+      gl.uniform3fv(GU.zoom, zoomUniform());
       gl.enable(gl.BLEND);
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
       gl.drawArrays(gl.TRIANGLES, 0, SETTINGS.columns * 6);
@@ -528,6 +560,7 @@
         gl.uniform1f(U.radius, width * SETTINGS.cornerRadius);
         gl.uniform4fv(U.uvX, eyeSpan(view));
         gl.uniform1f(U.shift, eyeShift(view));
+        gl.uniform3fv(U.zoom, zoomUniform());
         gl.uniform1f(U.bend, b);
         gl.uniformMatrix4fv(U.proj, false, view.projectionMatrix);
         gl.uniformMatrix4fv(U.view, false, view.transform.inverse.matrix);
@@ -659,7 +692,8 @@
       gl.deleteProgram(prog); gl.deleteProgram(hprog); if (gprog) gl.deleteProgram(gprog);
     }
 
-    return { upload, draw, backdrop, place, dispose, interaction, pauseAnchor, captionAnchor, distance, setDistance, setCurve, setGlow, setStereo, setFrameAlpha, reset };
+    return { upload, draw, backdrop, place, dispose, interaction, pauseAnchor, captionAnchor, distance, setDistance, setCurve, setGlow, setStereo, setFrameAlpha, reset,
+      zoomBy, panBy, resetZoom, zoomLevel };
   }
 
   // Follow your head on a 2D video: on / off, its delay and speed (remembered):

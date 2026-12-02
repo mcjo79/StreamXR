@@ -198,6 +198,7 @@
         if (view.place && lastHead) view.place(lastHead.position, lastHead.yaw, lastHead.pitch || 0);
         old.dispose();
         panelSafely('targets', () => panel.setTargets([view.interaction]));
+        if (!view.zoomBy) setZoomMode(false);   // (zoom is the cinema screen's; a new screen starts whole)
         fmt = next;
         source.invalidate();                  // the new view needs the current frame
         if (!forAd) listener({ state: 'format', fmt });
@@ -316,6 +317,21 @@
         const c = ns.cinemaScreen.saveCurve(patch);
         if (view.setCurve) view.setCurve(c);
       };
+      // Zoom mode (the Zoom button on the controls panel, cinema screen only): the left hand
+      // (controls.js MODES) zooms and moves around the picture instead of pointing: its laser
+      // is off (panel.reserveHand) and its usual bindings with it. The zoom itself stays when
+      // the mode is turned off (watch zoomed in with both hands free); a new video or format
+      // shows the whole picture again.
+      const ZS = ns.cinemaScreen.SETTINGS;
+      let zoomMode = false, frameDt = 0, lastFrameAt = 0;
+      function setZoomMode(on) {
+        on = !!on && !!view.zoomBy;
+        if (on === zoomMode) return;
+        zoomMode = on;
+        input.setMode(on ? 'zoom' : null);
+        panelSafely('reserve', () => panel.reserveHand(on ? ns.controls.MODES.zoom.hand : null));
+      }
+
       // Floating control panel + laser pointers. Optional too. Its actions are the site's
       // plus the shell's own (recenter, exit, formats, the cinema screen), and its state the
       // site's plus the format and the shell's settings.
@@ -328,8 +344,10 @@
           setFormat: next => setFormat(next, true),
           setDistance: metres => { if (view.setDistance) view.setDistance(metres, headNow); },
           setCurve, setGlow, setStereo,
+          toggleZoom: () => setZoomMode(!zoomMode),
           setFollow: patch => { ns.cinemaScreen.saveFollow(patch); followPrefAt = 0; },   // (Follow your head { on?, after?, rate? }: read again at once)
           state: () => ({ ...siteSide.state(), viewSettings: viewSettings(),
+            zoom: view.zoomBy ? { on: zoomMode, scale: view.zoomLevel() } : null,   // (the Zoom button: cinema screen only)
             format: { current: fmt, options: formatOptions() } }),            // what's on screen (cinema during ads)
         }, siteSide.site) : null;
       } catch (err) { ns.log.warn('[streamxr] VR panel disabled:', err); }
@@ -360,6 +378,11 @@
         panel: () => panelSafely('toggle', () => panel.toggleVisible()),
         keyboard: () => panelSafely('keyboard', () => panel.toggleKeyboard()),
         reset: src => resetAll(src),
+        // Zoom mode (its bindings in controls.js): trigger in, grip out (by how far they're
+        // pressed), the stick moves around the picture; per second (frameDt).
+        zoomIn: v => { if (view.zoomBy) view.zoomBy(v * ZS.zoomRate * frameDt); },
+        zoomOut: v => { if (view.zoomBy) view.zoomBy(-v * ZS.zoomRate * frameDt); },
+        zoomPan: ([x, y]) => { if (view.panBy) view.panBy(x * ZS.panRate * frameDt, y * ZS.panRate * frameDt); },
       }, ns.diagnostics.noteController);
 
       // The global reset (a hold binding in controls.js): every adjustable setting back to
@@ -372,6 +395,7 @@
       // is open and the tabs you were on are kept (they aren't settings). A long buzz says
       // it's done.
       const resetAll = src => {
+        setZoomMode(false);
         ns.cinemaScreen.resetPrefs();
         if (view.reset) view.reset();
         ns.vrLaserOptions.reset();
@@ -431,7 +455,7 @@
       // Opening another video (from a panel, or the site's autoplay) happens inside the page,
       // so the session keeps running. Re-check the format for the new video. (If an ad plays
       // first, the check runs again when it ends.)
-      const stopNavigate = provider.onNavigate(() => recheckFormat());
+      const stopNavigate = provider.onNavigate(() => { recheckFormat(); if (view.resetZoom) view.resetZoom(); });
 
       // For Copy details (diagnostics.js noteEnd): frames drawn, and failed video uploads in a row.
       let frames = 0, uploadFails = 0;
@@ -444,6 +468,9 @@
       const onFrame = (_, frame) => {
         session.requestAnimationFrame(onFrame);
         if (++frames === 1) firstFrameDone();
+        const tNow = performance.now();
+        frameDt = lastFrameAt ? Math.min(0.1, (tNow - lastFrameAt) / 1000) : 0;   // (seconds; capped after a stall)
+        lastFrameAt = tNow;
         ns.frameClock.tick();                                // waits end on time even if the page's timers are held back
         const pose = frame.getViewerPose(refSpace);
         if (!pose) return;                                   // headset tracking lost this frame
