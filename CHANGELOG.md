@@ -16,9 +16,9 @@ developers are in [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/](docs/).
   on the controls panel turns zoom mode on and off. On a 360° / VR180 video the picture is
   magnified around where you look as you start zooming in (the stick turns that point), and
   it stays put in the world as you turn your head. In zoom mode the left hand zooms in
-  with the trigger and out with the grip (faster the further they're pressed, up to 4×), and
+  with the trigger and out with the grip (faster the further they're pressed), and
   its stick moves around the picture; its laser and usual bindings are off until the mode is
-  turned off, the right hand works as usual (cinema screen: up to 4×, the stick moves the part shown). The zoom stays when the mode is turned off; a new
+  turned off, the right hand works as usual (up to 6× since 2.0.4; cinema screen: the stick moves the part shown). The zoom stays when the mode is turned off; a new
   video, a format change or the global reset shows the whole picture again. The glow and the
   glass panels follow the part shown. Input: bindings can belong to a mode (`mode`, `MODES`
   in controls.js) and run every frame (`continuous`); the VR panel can leave a hand alone

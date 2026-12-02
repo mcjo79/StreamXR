@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "StreamXR",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "description": "YouTube and Twitch in VR: 360° and VR180 videos around you, the rest on a cinema screen. For the Steam Frame and SteamVR headsets.",
   "action": {
     "default_title": "StreamXR",

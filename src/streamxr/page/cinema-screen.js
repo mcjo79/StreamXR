@@ -60,7 +60,7 @@
     // e^zoomRate per second with the trigger or grip fully pressed) and how fast the stick
     // moves around the picture (a share of the part shown per second at full push). Not
     // remembered: each video starts whole.
-    maxZoom: 4,
+    maxZoom: 6,
     zoomRate: 1.2,
     panRate: 0.8,
     storageKey: 'cinemaScreen',   // storage.js name for the remembered size/placement/curve

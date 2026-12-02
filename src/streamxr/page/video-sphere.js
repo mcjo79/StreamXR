@@ -167,7 +167,7 @@
     // Zoom: how magnified (1 = not, up to ZOOM.max) and around which direction on the sphere
     // (longitude right of the front, latitude up, radians). The centre is taken from where you
     // look (lastGaze, set as each frame is drawn) when zooming in begins; panBy turns it.
-    const ZOOM = { max: 4, panRate: 1.2 };            // panRate: radians per second at full push, 1×
+    const ZOOM = { max: 6, panRate: 1.2 };            // panRate: radians per second at full push, 1×
     let zoom = 1, zLon = 0, zLat = 0, lastGaze = [0, 0];
     function zoomBy(k) {
       if (zoom <= 1.0001 && k > 0) { zLon = lastGaze[0]; zLat = lastGaze[1]; }
