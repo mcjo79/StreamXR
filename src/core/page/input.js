@@ -3,7 +3,7 @@
 (function (ns) {
   'use strict';
 
-  const { BINDINGS } = ns.controls;
+  const { BINDINGS, MODES } = ns.controls;
 
   // A controller's stick position, -1..1. WebXR gamepads put the thumbstick on axes 2 and 3
   // (axes 0 and 1 are a touchpad that these controllers lack), so fall back to 0 and 1.
@@ -16,9 +16,18 @@
   // onSource(src): called for every controller each poll.
   // Bindings with `hold` fire once the button has been held that long; holds() reports the
   // ones being held right now, for the countdown on the controller models.
+  // setMode(name | null): turn a mode on (controls.js MODES: its hand then runs only that
+  // mode's bindings) or off; mode() says which is on.
   function createInputHandler(actions, onSource) {
     const previous = new Map();                          // handedness -> { bindingIndex: state }
     const held = new Map();                              // `${hand}|${bindingIndex}` -> { since (ms), fired, hand, binding }
+    let mode = null;                                     // the mode that's on (a MODES key), or null
+    const modeHand = () => (mode && MODES[mode] ? MODES[mode].hand : null);
+    function setMode(next) {
+      mode = next && MODES[next] ? next : null;
+      previous.clear();                                  // (a button held across the switch doesn't fire in the new mode)
+      held.clear();
+    }
 
     // Call once per frame with session.inputSources. A binding fires on the frame it goes
     // from "not pressed" to "pressed" (buttons) or from centred/other side to a side (sticks),
@@ -30,8 +39,21 @@
         if (onSource) onSource(src);
         const prev = previous.get(src.handedness) || {};
         const now = {};
+        const inMode = !!mode && src.handedness === modeHand();   // this hand runs the mode's bindings only
         BINDINGS.forEach((b, i) => {
           if (b.hand && b.hand !== src.handedness) return;       // binding is for the other hand
+          if (inMode ? b.mode !== mode : !!b.mode) return;       // another mode's binding, or a usual one while the mode has this hand
+          if (b.continuous) {
+            // Every frame while pressed / pushed: buttons with how far (0..1), the stick with [x, y].
+            if (b.buttons) {
+              const v = Math.max(0, ...b.buttons.map(k => (pressed(gp, k) ? (gp.buttons[k].value || 1) : 0)));
+              if (v > 0) run(b, v, src);
+            } else if (b.axis === 'xy') {
+              const x = axisValue(gp, 'x'), y = axisValue(gp, 'y');
+              if (Math.hypot(x, y) > (b.threshold || 0)) run(b, [x, y], src);
+            }
+            return;
+          }
           if (b.buttons) {
             // Any of the listed buttons counts (e.g. B, X and Y all arrive as one button).
             const down = b.buttons.some(k => pressed(gp, k));
@@ -77,15 +99,17 @@
     }
 
     // Call the handler for a binding's action. Seek is passed signed seconds (direction *
-    // step); everything else just gets the controller that triggered it.
+    // step); a continuous binding its value (0..1, or the stick's [x, y]) and the controller;
+    // everything else just gets the controller that triggered it.
     function run(binding, dir, src) {
       const fn = actions[binding.action];
       if (!fn) return;
       if (binding.action === 'seek') fn(dir * binding.step, src);
+      else if (binding.continuous) fn(dir, src);
       else fn(src);
     }
 
-    return { poll, holds };
+    return { poll, holds, setMode, mode: () => mode };
   }
 
   ns.input = { createInputHandler, axisValue, pressed };

@@ -175,6 +175,8 @@
     'cinema.glow': 'Glow',
     'cinema.glowHint': 'A soft light around the screen in the colors of its edges',
     'cinema.throughVideo': 'Through the video',
+    'cinema.pauseDim': 'Dim when paused',
+    'cinema.pauseDimHint': 'Darken the video and show the pause symbol (any format)',
     'cinema.throughVideoHint': 'How much of your room shows through it',
     'cinema.solid': 'Solid',
     'cinema.seeThrough': 'See-through',

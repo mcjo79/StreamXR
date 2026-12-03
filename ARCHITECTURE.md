@@ -489,7 +489,11 @@ and document it in the style's header.
   `xr-session.js` (the input handler), optionally an icon (Material Symbols names) in `controllers/icons.js`
   and a placement in `controllers/config.js`. The help line updates itself. A binding with
   `hold: seconds` fires once after that long held (input.js `holds()` feeds the countdown
-  ring drawn over its part's icon).
+  ring drawn over its part's icon). A binding with `continuous: true` runs every frame while
+  pressed (with how far, 0..1) or pushed (`axis: 'xy'`: [x, y]). A binding with `mode` runs
+  only while that mode is on (`input.setMode`), on the hand `MODES` gives it; that hand then
+  runs nothing else, and `panel.reserveHand(hand)` turns its laser off (zoom mode on the cinema screen and the sphere, the Zoom
+  button: `xr-session.js` `setZoomMode`).
 - **A new adjustable setting:** give its module a `reset()` and call it from `resetAll` in
   `xr-session.js` (the global reset), and forget its stored value with `ns.storage.remove`.
 - **A colour on a panel:** a role from `vr-panel/tokens.js` (`TC.<role>`, `TA(role, a)`),

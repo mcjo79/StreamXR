@@ -9,6 +9,20 @@ developers are in [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/](docs/).
 ## Unreleased
 
 ### Added
+- **Dim when paused** (2.0.3, Settings → 2D Cinema, first row, any format): turned off, a paused
+  video stays as it is, with no dark layer and no pause symbol (to show or compare a still
+  frame). On by default; remembered; the global reset turns it back on.
+- **Zoom** (2.0.1 on the cinema screen, 2.0.2 on 360° and VR180 videos too): a **Zoom** button
+  on the controls panel turns zoom mode on and off. On a 360° / VR180 video the picture is
+  magnified around where you look as you start zooming in (the stick turns that point), and
+  it stays put in the world as you turn your head. In zoom mode the left hand zooms in
+  with the trigger and out with the grip (faster the further they're pressed), and
+  its stick moves around the picture; its laser and usual bindings are off until the mode is
+  turned off, the right hand works as usual (up to 6× since 2.0.4; cinema screen: the stick moves the part shown). The zoom stays when the mode is turned off; a new
+  video, a format change or the global reset shows the whole picture again. The glow and the
+  glass panels follow the part shown. Input: bindings can belong to a mode (`mode`, `MODES`
+  in controls.js) and run every frame (`continuous`); the VR panel can leave a hand alone
+  (`reserveHand`).
 - **Twitch's site files** (`src/sites/twitch/page/`, step 1 of the Twitch work: docs/twitch.md,
   "The site modules"): Twitch's data (GraphQL, saved queries, live updates), its player, its
   page and own buttons, its chat (IRC, history, badges, emotes, cheers, VOD replay), browsing

@@ -372,6 +372,9 @@
         ...extras('right'),
         ['volume', volumeIcon(v), v.muted ? tr('panel.muted') : `${Math.round(v.level)}%`],
         ['format', formatIcon(state.format && state.format.id), tr('panel.format')],   // (the icon tells the formats apart)
+        // Zoom (state.zoom { on, scale }, when the view can zoom): selected while zoom mode is
+        // on; its value is the zoom once zoomed in.
+        ...(state.zoom ? [['zoom', 'zoom_in', state.zoom.scale > 1.05 ? `${state.zoom.scale.toFixed(1)}×` : tr('panel.zoom')]] : []),
         ['recenter', 'recenter', tr('panel.recenter')],
       ];
       // Buttons narrow (from BTN.w) when a site's extra buttons would push the row past the
@@ -395,7 +398,7 @@
           const qi = id === 'quality' ? state.quality && state.quality.icons : extra && extra.icons;
           const unavailable = id === 'back10' || id === 'fwd10' ? !!off.skip : !!off[id];   // (off.quality / speed / volume, or ±10 s: off.skip)
           button({ x, y: BTN.y, w: bw, h: BTN.h }, id, state, () => (qi && qi.length ? iconStack(qi) : iconLabel(icon, text, !!(extra && extra.on))),
-            { kind: state.menuOpen === id ? 'selected' : 'tonal', disabled: !!(extra && extra.disabled) || unavailable });
+            { kind: state.menuOpen === id || (id === 'zoom' && state.zoom.on) ? 'selected' : 'tonal', disabled: !!(extra && extra.disabled) || unavailable });
         }
         x += width(it) + GAP;
       }
